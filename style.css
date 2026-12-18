@@ -95,7 +95,14 @@ svg { display: block; }
   transition: filter .2s, transform .12s;
 }
 .tile svg { position: absolute; left: 4%; top: 3.5%; width: 92%; height: 93%; pointer-events: none; filter: drop-shadow(0 .6px .4px rgba(0, 0, 0, .35)); }
-.tile.blocked { filter: brightness(.74) saturate(.65); }
+.tile.blocked { filter: brightness(.72) saturate(.55); }
+.links { color: var(--muted); font-size: 13px; text-align: center; }
+#coach { position: absolute; left: 50%; bottom: 8px; transform: translate(-50%, 12px); width: min(340px, calc(100% - 24px)); z-index: 8000;
+  background: rgba(10, 22, 44, .92); color: var(--text); border: 2px solid var(--gold); border-radius: 16px; padding: 12px 14px;
+  font-size: 15px; line-height: 1.4; text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
+#coach.top { bottom: auto; top: 8px; }
+#coach.show { opacity: 1; transform: translate(-50%, 0); }
+#coach b { color: var(--gold); }
 body.noguide .tile.blocked { filter: none; }
 .tile.sel { background: linear-gradient(155deg, #fff7cf, #f5d97f); transform: translate(-3%, -2%); }
 .tile.sel::after, .tile.hint::after { content: ""; position: absolute; inset: -3px; border-radius: inherit; border: 3px solid #f0ad00; pointer-events: none; }

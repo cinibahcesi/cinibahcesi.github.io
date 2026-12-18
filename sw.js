@@ -2,7 +2,7 @@
 // Oyunu güncellediğinde aşağıdaki sürümü artır (ör. cini-v6).
 // Strateji: "önce ağ". İnternet varsa her zaman en yeni dosyalar gelir (eski ve yeni dosyalar
 // karışmaz); internet yoksa önbellekteki son sürüm açılır.
-var CACHE = 'cini-v5';
+var CACHE = 'cini-v6';
 var FILES = ['./', 'index.html', 'style.css', 'game.js', 'app.js', 'manifest.json', 'privacy.html',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 

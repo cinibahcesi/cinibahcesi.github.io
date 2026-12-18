@@ -232,7 +232,7 @@ function playDaily() {
   newGame('daily', CB.dailyConfig(key), { day: key });
 }
 function newGame(mode, cfg, extra) {
-  var dealt = CB.makeDeal(cfg.layout, cfg.types, cfg.seed);
+  var dealt = CB.makeDeal(cfg.layout, cfg.types, cfg.seed, cfg.diff);
   G = { mode: mode, cfg: cfg, level: extra.level || 0, day: extra.day || '', tray: [], hist: [], used: 0, time: 0,
     boosts: { undo: BOOSTS.undo, hint: BOOSTS.hint, shuffle: BOOSTS.shuffle },
     tiles: dealt.map(function (d, i) { return { id: i, x: d.x, y: d.y, z: d.z, t: d.t, st: 'b' }; }) };
@@ -244,8 +244,54 @@ function startGame() {
   if (!history.state || !history.state.g) history.pushState({ g: 1 }, '');
   $('#gTitle').textContent = G.cfg.title + ' · ' + G.cfg.sub.split(' · ').pop();
   renderBoard(); renderTray(); updateBoosts(); startTimer();
+  coach(''); tut = 0;
+  if (G.mode === 'level' && G.level === 1 && !G.hist.length && !G.tray.length && !LS.get('cb_tut', 0)) setTimeout(tutStart, 400);
 }
-function goMenu() { if (history.state && history.state.g) history.back(); else showMenu(); }
+function goMenu() { coach(''); tut = 0; if (history.state && history.state.g) history.back(); else showMenu(); }
+
+// ---------- ilk oyunda adım adım eğitim (1.4)
+var tut = 0, tutPair = null, coachT = null;
+function coach(msg, nearId) {
+  var c = $('#coach');
+  if (!c) { c = document.createElement('div'); c.id = 'coach'; $('#boardWrap').appendChild(c); }
+  clearTimeout(coachT);
+  if (msg) c.innerHTML = msg;
+  // parlayan taşı örtmesin: taş tahtanın alt yarısındaysa yazı üste çıkar
+  if (nearId !== undefined && els[nearId]) {
+    var r = els[nearId].getBoundingClientRect(), w = $('#boardWrap').getBoundingClientRect();
+    c.classList.toggle('top', r.top + r.height / 2 > w.top + w.height / 2);
+  }
+  c.classList.toggle('show', !!msg);
+}
+function freePair() {
+  var act = onBoard(), free = act.filter(function (t) { return CB.isFree(t, act); }), by = {};
+  for (var k = 0; k < free.length; k++) { var f = free[k]; if (by[f.t] !== undefined) return [by[f.t], f.id]; by[f.t] = f.id; }
+  return null;
+}
+function tutStart() {
+  if (!G || G.level !== 1 || G.tray.length) return;
+  var p = freePair(); if (!p) return;
+  tut = 1; tutPair = p; clearHint(); hintIds = [p[0]]; els[p[0]].classList.add('hint');
+  coach('👆 <b>Parlayan taşa dokun.</b><br>Üstü açık ve sağ ya da sol yanı boş taşlar <b>serbesttir</b>, alınabilir.', p[0]);
+}
+function tutAfter(matched) {
+  if (tut === 1) {
+    tut = 2; hintIds = [tutPair[1]]; els[tutPair[1]].classList.add('hint');
+    coach('✨ Taş kutucuğa indi. Şimdi <b>aynı taşın eşine</b> dokun.<br>İki eş kutucukta buluşunca kaybolur.', tutPair[1]);
+  } else if (tut === 2 && matched) {
+    tut = 0; LS.set('cb_tut', 1);
+    coach('🎉 <b>Harika!</b> Kutucukta <b>' + SIZE + ' bölme</b> var. Eşleşmeyen taşlarla dolarsa bölüm baştan başlar. Her hamleyi düşünerek yap!');
+    coachT = setTimeout(function () { coach(''); }, 6000);
+  }
+}
+
+// ---------- geri bildirim (1.4)
+var VERSION = '1.4.0';
+function feedback() {
+  var body = 'Merhaba,\n\nÇini Bahçesi hakkında görüşüm:\n\n\n---\nSürüm: ' + VERSION + ' · Seviye: ' + prog.level;
+  location.href = 'mailto:cinibahcesi.destek@gmail.com?subject=' + encodeURIComponent('Çini Bahçesi geri bildirim') +
+    '&body=' + encodeURIComponent(body);
+}
 window.addEventListener('popstate', function () { closeModal(); if ($('#game').classList.contains('active')) showMenu(); });
 
 function startTimer() {
@@ -334,6 +380,7 @@ function popAt(rect, t) {
 function tap(id) {
   if (busy || !G) return;
   var t = G.tiles[id]; if (!t || t.st !== 'b') return;
+  if (tut && id !== tutPair[tut - 1]) { toast('Önce parlayan taşa dokun'); return; }
   clearHint();
   var why = CB.blockReason(t, onBoard());
   if (why) {
@@ -365,6 +412,7 @@ function tap(id) {
       if (G.tray.length === SIZE - 1) { sfx('warn'); vib([10, 50, 10]); }
     }
     saveGame(); busy = false;
+    if (tut) tutAfter(partner !== null);
     if (!onBoard().length && !G.tray.length) setTimeout(win, 350);
     else if (G.tray.length >= SIZE) { busy = true; setTimeout(lose, 450); }
   });
@@ -460,15 +508,18 @@ function howTo() {
     '<p>✨ Aynı taştan <b>ikincisini</b> de kutucuğa koyunca ikisi birden kaybolur.</p>' +
     '<p>⚠️ Kutucukta <b>' + SIZE + ' bölme</b> var. Eşleşmeyen taşlarla dolarsa bölüm <b>baştan başlar</b>.</p>' +
     '<p>🎨 Motifin yanında <b>renk ve alttaki noktalar</b> da aynı olmalı.</p>' +
-    '<p>💡 Her bölümde ücretsiz <b>Geri Al</b>, <b>İpucu</b> ve <b>Karıştır</b> hakların var. Reklam yok, süre baskısı yok.</p></div>',
+    '<p>🧠 Seviyeler ilerledikçe eşler birbirinden uzaklaşır. Kutucuğu dolduracak taşları önceden düşün!</p>' +
+    '<p>💡 Her bölümde ücretsiz <b>Geri Al</b>, <b>İpucu</b> ve <b>Karıştır</b> hakların var. Reklam yok, süre baskısı yok.</p>' +
+    '<p>💬 Görüş ve önerilerini <b>Ayarlar → Geri Bildirim Gönder</b> ile bize iletebilirsin.</p></div>',
     [{ label: 'Anladım', cls: 'primary' }]);
   LS.set('cb_seen3', 1);
 }
 function openSettings() {
   function row(key, label) { return '<label class="sw"><span>' + label + '</span><input type="checkbox" data-k="' + key + '"' + (settings[key] ? ' checked' : '') + '></label>'; }
   modal('<h2>Ayarlar</h2>' + row('sound', 'Ses efektleri') + row('vib', 'Titreşim') + row('guide', 'Kapalı taşları soluk göster') +
-    '<p class="ver">Çini Bahçesi · sürüm 1.3.1</p>',
-    [{ label: 'Tamam', cls: 'primary' }, { label: 'Nasıl Oynanır', fn: howTo }, { label: 'İlerlemeyi Sıfırla', cls: 'danger', fn: confirmReset }]);
+    '<p class="ver">Çini Bahçesi · sürüm ' + VERSION + '</p>',
+    [{ label: 'Tamam', cls: 'primary' }, { label: '💬 Geri Bildirim Gönder', fn: feedback }, { label: 'Nasıl Oynanır', fn: howTo },
+     { label: 'İlerlemeyi Sıfırla', cls: 'danger', fn: confirmReset }]);
   document.querySelectorAll('#modalCard input[data-k]').forEach(function (inp) {
     inp.onchange = function () { settings[inp.dataset.k] = inp.checked; saveSet(); };
   });
@@ -492,6 +543,7 @@ function init() {
   $('#btnHow').onclick = howTo;
   if ($('#btnColl')) $('#btnColl').onclick = showCollection;
   if ($('#btnBadges')) $('#btnBadges').onclick = showBadges;
+  if ($('#btnFeedback')) $('#btnFeedback').onclick = function (e) { e.preventDefault(); feedback(); };
   $('#btnSettings').onclick = openSettings;
   $('#btnGSettings').onclick = openSettings;
   $('#btnBack').onclick = goMenu;
